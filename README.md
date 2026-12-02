@@ -8,7 +8,7 @@
 앱 서버가 없습니다. 폴더를 정적 호스팅에 올리면 그대로 돌아가고, AI는 브라우저에서
 Gemini(권장) 또는 OpenAI로 **직접** 호출합니다.
 
-**지금 주소:** https://ollnuggi-sys.github.io/bread-check/
+**지금 주소:** https://ollnuggi-sys.github.io/-bread-check/
 
 ## 파일
 
@@ -82,7 +82,8 @@ Gemini(권장) 또는 OpenAI로 **직접** 호출합니다.
 
 ## 배포
 
-GitHub Pages(`main` 브랜치 루트)에 이 폴더를 올리면 됩니다. Vercel·Netlify에 폴더를
+GitHub Pages(`main` 브랜치 루트, 저장소 `ollnuggi-sys/-bread-check`)에 이 폴더가 올라가 있습니다.
+저장소 이름을 `bread-check`로 바꾸면 주소도 `https://ollnuggi-sys.github.io/bread-check/`로 옮겨집니다. Vercel·Netlify에 폴더를
 끌어다 놓아도 같은 방식으로 동작합니다.
 
 ## 참고
