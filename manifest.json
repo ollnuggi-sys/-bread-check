@@ -1,0 +1,28 @@
+{
+  "name": "빵 입고 검수",
+  "short_name": "빵검수",
+  "description": "거래명세서와 박스 사진을 대조해 입고 수량과 빠진 품목을 확인하는 빵집오빠 남한산성입구역점 입고 검수 앱",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#ea580c",
+  "background_color": "#fffaf3",
+  "categories": ["productivity", "business"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
