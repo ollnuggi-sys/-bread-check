@@ -727,7 +727,7 @@ select.input{appearance:none;-webkit-appearance:none;background-image:linear-gra
 
 /* ═══════════ 기본값 ═══════════ */
 
-var APP_VERSION = '3.1 · 비전 정확도';
+var APP_VERSION = '3.2 · 박스 영역 인식';
 var SETTINGS_KEY = 'breadcheck.settings.v1';
 var SETTINGS_VER_KEY = 'breadcheck.settings.ver';
 var SETTINGS_VER = 2;          // v2: 기본 모델 3.6-flash로 올림(설정 한 번 이전)
@@ -920,7 +920,7 @@ function shortNo(s, n) {
   return s.length > n ? s.slice(0, n) + '…' : s;
 }
 function shortName(n) {
-  return String(n || '').replace(/^\[[^\]]+\]\s*/, '');
+  return String(n || '').replace(/^\[[^\]]+\]\s*/, '').replace(/^[\s\]\[)·ㆍ,.\-]+/, '').trim();
 }
 function toast(msg) {
   var t = $('#toast');
@@ -1171,8 +1171,8 @@ async function geminiCallOne(model, parts, systemText, signal) {
     generationConfig: { temperature: 0.1, maxOutputTokens: 8192, responseMimeType: 'application/json' }
   };
   if (systemText) body.systemInstruction = { parts: [{ text: systemText }] };
-  if (/^gemini-2\.5/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 1024 };
-  else if (/^gemini-3/.test(model)) body.generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+  if (/^gemini-2\.5/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 2048 };
+  else if (/^gemini-3/.test(model)) body.generationConfig.thinkingConfig = { thinkingLevel: 'medium' };
   var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(currentKey());
   var out = await postJSON(url, body, null, signal);
@@ -1293,7 +1293,7 @@ var DOC_PROMPT = [
 var BOX_SYSTEM =
   '너는 한국 빵집의 입고 박스 사진을 읽는 도우미다. 박스 겉면에 똑같이 인쇄된 브랜드·서식 글자(빵집오빠, 소소한 행복, 수량, 품목, HACCP, 40EA, 날짜표 1~31)는 품명이 아니라는 점을 늘 기억하라. ' +
   '진짜 품명은 체크표(✓)·동그라미(○)가 쳐진 메뉴 칸, 흰색 스티커, 손글씨에만 있다. ' +
-  '사진에 온전히 보이는 박스를 왼쪽 줄·가운데 줄·오른쪽 줄 모두 빠짐없이 세고, 정규화 좌표(0~1000)로 위치를 알려주며, 요청한 JSON 형식만 출력한다.';
+  '사진의 왼쪽 줄·가운데 줄·오른쪽 줄 등 모든 열의 박스를 위에서 아래로 하나도 빠짐없이 세고, 각 박스의 정면 사각형을 box_2d [ymin, xmin, ymax, xmax] (0~1000 정수)로 표시하며, 요청한 JSON 형식만 출력한다.';
 
 var BOX_PROMPT = [
   '첨부한 사진은 빵집에 입고된 빵 박스가 쌓여 있는 사진이다. 사진마다 박스를 하나도 빠뜨리지 않고 세고, 각 박스가 무슨 빵인지 읽어라.',
@@ -1314,18 +1314,20 @@ var BOX_PROMPT = [
   '- 날짜(12.9, 2026.12.08까지), 규격(30개입), 수량 숫자는 품명이 아니다. 규격은 qty_text에만 적는다.',
   '- product_name은 읽은 품명만 짧게 적고 브랜드·서식 글자를 붙이지 마라.',
   '',
-  '■ 세는 방법',
-  '- 사진에 온전히 보이는 모든 박스를 센다. 정면을 기준으로 왼쪽 줄, 가운데 줄, 오른쪽 줄을 모두 센다.',
-  '- 한 줄에 세로로 쌓인 박스는 하나씩 따로 센다. 5개가 쌓였으면 5개다.',
-  '- 사진 밖으로 반 이상 잘려 정면이 보이지 않는 박스만 제외한다. 옆면만 살짝 걸친 박스도 제외한다.',
+  '■ 세는 방법 (열 단위로 훑는다)',
+  '- 사진을 왼쪽 열 → 가운데 열 → 오른쪽 열 순서로, 각 열은 위 → 아래로 훑으면서 골판지 빵 박스를 하나도 빠뜨리지 않고 센다.',
+  '- 사진에 보이는 모든 열을 다 센다. 왼쪽 더미와 오른쪽 더미가 따로 서 있으면 두 더미를 모두 센다. 한 열만 세고 끝내지 마라.',
+  '- 한 열에 세로로 쌓인 박스는 경계선을 따라 하나씩 따로 센다. 5개가 쌓였으면 5개다.',
+  '- 정면이 반 이상 사진 밖으로 잘려 품명을 확인할 수 없는 박스만 제외한다. 옆면만 살짝 걸친 박스도 제외한다.',
   '- 박스가 아닌 것(초록 플라스틱 크레이트, 벽, 종이, 사람)은 세지 않는다.',
-  '- 세고 난 뒤 왼쪽 줄 + 가운데 줄 + 오른쪽 줄 수를 더해 box_count와 boxes 배열 길이가 같은지 검산한다.',
+  '- 세고 난 뒤 열별 개수를 columns에 적고, 왼쪽+가운데+오른쪽 합이 box_count와 boxes 배열 길이와 같은지 검산한다.',
   '',
-  '■ 좌표',
-  '- x, y는 그 사진 전체 기준 0~1000 정규화 값이다. 왼쪽 위 (0,0), 오른쪽 아래 (1000,1000).',
-  '- 각 박스의 정면(품명이 보이는 면) 중심을 적는다.',
-  '- 같은 줄의 박스는 x가 비슷하고 y가 서로 달라야 한다. 쌓인 박스는 위에서 아래로 갈수록 y가 커진다.',
-  '- 옆 줄 박스는 x가 크게 달라진다. 좌표를 한 줄로 몰아 적지 말고 사진에서 본 실제 위치를 적는다.',
+  '■ 위치 표시 (box_2d)',
+  '- 각 박스의 정면 사각형을 box_2d: [ymin, xmin, ymax, xmax] 로 적는다. 사진 전체를 0~1000으로 본 값이다(왼쪽 위 0,0 · 오른쪽 아래 1000,1000).',
+  '- ymin은 박스 위쪽 변, ymax는 아래쪽 변, xmin은 왼쪽 변, xmax는 오른쪽 변이다. 반드시 ymin < ymax, xmin < xmax 가 되게 적는다.',
+  '- 그 박스의 정면을 감싸는 크기로 적는다. 열의 폭과 박스 높이에 맞추고, 점이나 얼룩을 찍지 마라.',
+  '- 열이 다르면 xmin·xmax가 확실히 달라야 한다. 모든 박스를 같은 x에 세로로 몰아 적지 마라.',
+  '- 위치를 모르겠으면 box_2d를 지어내지 말고 그 박스를 빼고 notes에 적는다.',
   '',
   '■ 답 형식 (JSON만)',
   '{',
@@ -1334,13 +1336,14 @@ var BOX_PROMPT = [
   '      "photo_index": 1,',
   '      "box_count": 숫자,',
   '      "boxes": [',
-  '        { "product_name": "빵 품명 (못 읽었으면 null)", "label_text": "스티커·체크칸·손글씨에서 읽은 글자", "label_source": "sticker | checked | handwriting | unknown", "qty_text": "30개입 같은 규격 표기", "confidence": 0.0~1.0, "x": 0~1000, "y": 0~1000 }',
+  '        { "box_2d": [ymin, xmin, ymax, xmax], "label": "빵 품명 (못 읽었으면 null)", "label_text": "스티커·체크칸·손글씨에서 읽은 글자", "label_source": "sticker | checked | handwriting | unknown", "qty_text": "30개입 같은 규격 표기", "confidence": 0.0~1.0 }',
   '      ],',
   '      "columns": "왼쪽 n개 · 가운데 m개 · 오른쪽 k개",',
   '      "notes": "짧은 메모"',
   '    }',
   '  ]',
   '}',
+  '- box_2d는 0~1000 정수 네 개다. box_2d와 label은 박스마다 반드시 넣는다.',
   '- 사진마다 photo_index를 1부터 순서대로 적고, 받은 사진 수만큼 항목을 만든다.'
 ].join('\n');
 
@@ -1428,16 +1431,71 @@ async function extractStatement(statement, signal) {
   return normalizeDoc(raw);
 }
 
-function clamp1000(v) {
-  var n = Number(v);
-  if (!isFinite(n)) return null;
-  return Math.max(0, Math.min(1000, Math.round(n)));
+/* ── box_2d / x,y 파싱 ──
+   Gemini의 네이티브 박스 형식 box_2d=[ymin, xmin, ymax, xmax] 를 0~1 정규화 사각형으로 바꾼다.
+   0~1000 정수와 0~1 소수 둘 다 받고, OpenAI가 x·y만 줄 때도 받는다. */
+function numOrNull(v) {
+  if (v === null || v === undefined || v === '') return null;
+  var n = (typeof v === 'string') ? Number(v.replace(/[^0-9.\-]/g, '')) : Number(v);
+  return isFinite(n) ? n : null;
+}
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+function boxRectRaw(b) {
+  var keys = ['box_2d', 'box2d', 'bbox', 'bounding_box', 'box', 'rect'];
+  for (var i = 0; i < keys.length; i++) {
+    var v = b[keys[i]];
+    if (v === null || v === undefined) continue;
+    if (Array.isArray(v) && v.length >= 4) return v;
+    if (typeof v === 'object') {
+      if (v.ymin !== undefined && v.ymax !== undefined && v.xmin !== undefined && v.xmax !== undefined) {
+        return [v.ymin, v.xmin, v.ymax, v.xmax];
+      }
+      if (v.top !== undefined && v.bottom !== undefined && v.left !== undefined && v.right !== undefined) {
+        return [v.top, v.left, v.bottom, v.right];
+      }
+    }
+  }
+  if (b.y1 !== undefined && b.x1 !== undefined && b.y2 !== undefined && b.x2 !== undefined) {
+    return [b.y1, b.x1, b.y2, b.x2];
+  }
+  return null;
+}
+function boxRect01(b) {
+  var raw = boxRectRaw(b);
+  if (!raw) return null;
+  var vals = [numOrNull(raw[0]), numOrNull(raw[1]), numOrNull(raw[2]), numOrNull(raw[3])];
+  if (vals.some(function (v) { return v === null; })) return null;
+  var maxV = Math.max(Math.abs(vals[0]), Math.abs(vals[1]), Math.abs(vals[2]), Math.abs(vals[3]));
+  var unit = maxV <= 1.001 ? 1 : 1000;      /* 0~1 소수면 그대로, 0~1000 정수면 /1000 */
+  var y1 = clamp01(vals[0] / unit), x1 = clamp01(vals[1] / unit);
+  var y2 = clamp01(vals[2] / unit), x2 = clamp01(vals[3] / unit);
+  if (y2 < y1) { var ty = y1; y1 = y2; y2 = ty; }
+  if (x2 < x1) { var tx = x1; x1 = x2; x2 = tx; }
+  if (x2 - x1 < 0.01 || y2 - y1 < 0.01) return null;   /* 점만 찍힌 값은 버린다 */
+  return { x1: x1, y1: y1, x2: x2, y2: y2 };
+}
+function boxPoint01(b) {
+  var x = numOrNull(b.x !== undefined ? b.x : b.cx);
+  var y = numOrNull(b.y !== undefined ? b.y : b.cy);
+  if (x === null || y === null) return null;
+  var unit = (Math.abs(x) <= 1.001 && Math.abs(y) <= 1.001) ? 1 : 1000;
+  return { x: clamp01(x / unit), y: clamp01(y / unit) };
+}
+function boxGeometry(b) {
+  var rect = boxRect01(b);
+  if (rect) return { x: (rect.x1 + rect.x2) / 2, y: (rect.y1 + rect.y2) / 2, rect: rect };
+  var p = boxPoint01(b);
+  if (p) return { x: p.x, y: p.y, rect: null };
+  return null;
 }
 
 /* 박스 겉면에 공통으로 인쇄된 브랜드·서식 글자. 품명으로 쓰면 안 된다. */
 var BOX_JUNK_RE = /빵집오빠|소소한\s*행복|해썹|HACCP|수량|품목|품명|유통기한|제조일자|소비기한|제조|로트|보관|EA/g;
 function cleanBoxText(raw) {
   var t = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  /* 브랜드 태그가 깨져 남은 대괄호 잔여물: '[라온] 크림빵' → '라온 크림빵', '] 크림빵' → '크림빵' */
+  t = t.replace(/[\[\]［］]/g, ' ').replace(/^[\s·ㆍ,.]+/, '').replace(/\s+/g, ' ').trim();
   if (!t) return '';
   var s = t
     .replace(/\([^)]*\)/g, function (m) {                                    /* 규격·날짜 괄호만 버리고 (바나나) 같은 이름은 남긴다 */
@@ -1452,17 +1510,19 @@ function cleanBoxText(raw) {
   if (!s) return '';
   var core = s.replace(BOX_JUNK_RE, ' ').replace(/\s+/g, ' ').trim();
   if (!core) return '';                 /* 서식 문구뿐 → 품명 아님 */
+  core = core.replace(/^[\s\]\[)·ㆍ,.\-]+/, '').replace(/[\s\]\[(·ㆍ,.\-]+$/, '').trim();
+  if (!core) return '';
   if (core.replace(/[^가-힣A-Za-z]/g, '').length < 2) return '';  /* '1', 'ㄹ' 같은 잡음 */
   return core;
 }
 
-/* 같은 박스에 번호가 두 번 찍힌 경우 하나로 합친다 (좌표 30/1000 이내) */
+/* 같은 박스에 번호가 두 번 찍힌 경우 하나로 합친다 (중심 거리 3% 이내) */
 function dedupeBoxes(list) {
   var out = [];
   list.forEach(function (b) {
     for (var i = 0; i < out.length; i++) {
       var dx = (out[i].x - b.x), dy = (out[i].y - b.y);
-      if (dx * dx + dy * dy < 900) {
+      if (dx * dx + dy * dy < 0.0009) {
         if ((b.conf || 0) > (out[i].conf || 0)) out[i] = b;
         return;
       }
@@ -1485,17 +1545,22 @@ async function readBoxBatch(batch, signal) {
   return batch.map(function (p, i) {
     var hit = photos[i] || photos.filter(function (x) { return Number(x.photo_index) === i + 1; })[0] || { boxes: [] };
     var boxes = Array.isArray(hit.boxes) ? hit.boxes : [];
-    var list = boxes.map(function (b) {
-      return {
-        label: cleanBoxText(b.label_text),
-        name: cleanBoxText(b.product_name),
+    var list = [];
+    boxes.forEach(function (b) {
+      if (!b || typeof b !== 'object') return;
+      var g = boxGeometry(b);          /* box_2d 우선, 없으면 x·y */
+      if (!g) return;                  /* 위치가 없으면 번호를 찍을 수 없으니 건너뛴다 */
+      list.push({
+        label: cleanBoxText(b.label_text || b.label),
+        name: cleanBoxText(b.product_name || b.label || b.label_text),
         source: String(b.label_source || ''),
         qtyText: b.qty_text || b.spec || '',
         conf: typeof b.confidence === 'number' ? b.confidence : null,
-        x: clamp1000(b.x),
-        y: clamp1000(b.y)
-      };
-    }).filter(function (b) { return b.x !== null && b.y !== null; });
+        x: g.x,
+        y: g.y,
+        rect: g.rect
+      });
+    });
     return {
       photo: p,
       boxes: dedupeBoxes(list),
@@ -1828,7 +1893,11 @@ function buildResultFromSession(s) {
     supplier: s.supplier || '',
     items: s.items.map(function (it) { return { id: it.id, name: it.name, spec: it.spec, expected: Number(it.qty) || 1, adjust: 0, checked: false }; }),
     photos: s.photos.map(function (p) {
-      return { name: p.name, src: p.src, boxes: (p.boxes || []).map(function (b) { return { name: b.name, itemId: b.itemId || null, x: b.x, y: b.y, need: !!b.need }; }) };
+      return { name: p.name, src: p.src, boxes: (p.boxes || []).map(function (b) {
+        var o = { name: b.name, itemId: b.itemId || null, x: b.x, y: b.y, need: !!b.need };
+        if (b.x1 != null) { o.x1 = b.x1; o.y1 = b.y1; o.x2 = b.x2; o.y2 = b.y2; }
+        return o;
+      }) };
     }),
     source: s.source || 'manual'
   });
@@ -2189,6 +2258,25 @@ function drawBoxes(ctx, photo, W, H) {
     var num = n + i + 1;
     var cx = b.x * W, cy = b.y * H;
     var color = b.need ? '#D3382A' : '#F2680C';
+
+    /* AI가 찾은 박스 사각형(box_2d)이 있으면 어느 박스를 잡았는지 네모로 보여 준다 */
+    if (b.x1 != null && b.y1 != null && b.x2 != null && b.y2 != null) {
+      var rx1 = b.x1 * W, ry1 = b.y1 * H;
+      var rw = Math.max(8, (b.x2 - b.x1) * W), rh = Math.max(8, (b.y2 - b.y1) * H);
+      ctx.save();
+      ctx.lineWidth = Math.max(1.5, W * 0.0032);
+      ctx.strokeStyle = 'rgba(255,255,255,.9)';
+      rounded(ctx, rx1 - 1.2, ry1 - 1.2, rw + 2.4, rh + 2.4, 7);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.8;
+      rounded(ctx, rx1, ry1, rw, rh, 6);
+      ctx.stroke();
+      ctx.globalAlpha = 0.10;
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, R + 2.5, 0, Math.PI * 2);
@@ -2243,6 +2331,13 @@ function hitBox(pt, photo) {
   var best = -1, bestDist = 1e9;
   var r = Math.max(20, Math.min(34, pt.w * 0.045));
   (photo.boxes || []).forEach(function (b, i) {
+    if (b.x1 != null && b.y1 != null && b.x2 != null && b.y2 != null) {
+      if (pt.x >= b.x1 && pt.x <= b.x2 && pt.y >= b.y1 && pt.y <= b.y2) {
+        var area = Math.max(1e-6, (b.x2 - b.x1) * (b.y2 - b.y1));   /* 겹치면 작은 박스 우선 */
+        if (area < bestDist) { best = i; bestDist = area; }
+      }
+      return;
+    }
     var dx = (b.x - pt.x) * pt.w, dy = (b.y - pt.y) * pt.h;
     var d = Math.sqrt(dx * dx + dy * dy);
     if (d < r && d < bestDist) { best = i; bestDist = d; }
@@ -2263,7 +2358,8 @@ function bindCanvas() {
 
     if (hit >= 0) {
       var b = photo.boxes[hit];
-      V.drag = { photo: photo, box: b, startX: pt.x, startY: pt.y, moved: false };
+      V.drag = { photo: photo, box: b, startX: pt.x, startY: pt.y, x0: b.x, y0: b.y, moved: false,
+        rect0: (b.x1 != null) ? { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2 } : null };
       try { cv.setPointerCapture(e.pointerId); } catch (err) {}
       e.preventDefault();
       return;
@@ -2284,8 +2380,17 @@ function bindCanvas() {
     var pt = canvasPoint(e);
     if (Math.abs(pt.x - V.drag.startX) * pt.w > 5 || Math.abs(pt.y - V.drag.startY) * pt.h > 5) V.drag.moved = true;
     if (V.drag.moved) {
-      V.drag.box.x = Math.min(1, Math.max(0, pt.x));
-      V.drag.box.y = Math.min(1, Math.max(0, pt.y));
+      var d = V.drag, bx = d.box;
+      var dx = pt.x - d.startX, dy = pt.y - d.startY;
+      bx.x = clamp01(d.x0 + dx);
+      bx.y = clamp01(d.y0 + dy);
+      if (d.rect0) {                       /* 사각형도 같이 옮긴다 */
+        var w = d.rect0.x2 - d.rect0.x1, h = d.rect0.y2 - d.rect0.y1;
+        var nx = clamp01(d.rect0.x1 + dx), ny = clamp01(d.rect0.y1 + dy);
+        bx.x1 = Math.min(nx, 1 - w); bx.y1 = Math.min(ny, 1 - h);
+        bx.x2 = bx.x1 + w; bx.y2 = bx.y1 + h;
+        bx.x = (bx.x1 + bx.x2) / 2; bx.y = (bx.y1 + bx.y2) / 2;
+      }
       drawViewer();
     }
   });
@@ -2417,7 +2522,9 @@ async function buildRecordPayload(r) {
       name: p.name || ('사진 ' + (i + 1)),
       src: src,
       boxes: (p.boxes || []).map(function (b) {
-        return { name: b.name || '', itemId: b.itemId || null, x: b.x, y: b.y, need: !!b.need };
+        var o = { name: b.name || '', itemId: b.itemId || null, x: b.x, y: b.y, need: !!b.need };
+        if (b.x1 != null) { o.x1 = b.x1; o.y1 = b.y1; o.x2 = b.x2; o.y2 = b.y2; }
+        return o;
       })
     });
   }
@@ -2563,7 +2670,9 @@ function openRecord(id) {
       name: p.name || ('사진 ' + (i + 1)),
       src: p.src || '',
       boxes: (p.boxes || []).map(function (b) {
-        return { name: b.name || '', itemId: b.itemId || null, x: Number(b.x) || .5, y: Number(b.y) || .5, need: !!b.need };
+        var o = { name: b.name || '', itemId: b.itemId || null, x: Number(b.x) || .5, y: Number(b.y) || .5, need: !!b.need };
+        if (b.x1 != null) { o.x1 = Number(b.x1); o.y1 = Number(b.y1); o.x2 = Number(b.x2); o.y2 = Number(b.y2); }
+        return o;
       })
     };
   });
@@ -2645,13 +2754,15 @@ async function runAutoCheck(s) {
       if (!photo) return;
       photo.boxes = (pr.boxes || []).map(function (b) {
         var m = matchItem(b, s.items);
-        return {
-          name: m.item ? shortName(m.item.name) : (b.name || b.label || ''),
+        var out = {
+          name: m.item ? shortName(m.item.name) : shortName(b.name || b.label || ''),
           itemId: m.item ? m.item.id : null,
-          x: Math.min(1, Math.max(0, b.x / 1000)),
-          y: Math.min(1, Math.max(0, b.y / 1000)),
+          x: b.x,
+          y: b.y,
           need: b.conf !== null && b.conf !== undefined && b.conf < 0.5
         };
+        if (b.rect) { out.x1 = b.rect.x1; out.y1 = b.rect.y1; out.x2 = b.rect.x2; out.y2 = b.rect.y2; }
+        return out;
       });
     });
 
