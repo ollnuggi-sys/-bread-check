@@ -526,7 +526,7 @@ select.input{appearance:none;-webkit-appearance:none;background-image:linear-gra
         </label>
         <input type="file" id="fileBoxes" accept="image/*" multiple hidden>
         <div class="thumbs" id="boxThumbs"></div>
-        <p class="hint">올릴 때 자동으로 줄여서 보냅니다 · 장당 120KB 이하</p>
+        <p class="hint">올릴 때 자동으로 1200px 고화질로 줄여 보냅니다 · 체크표와 스티커가 선명하게 보여야 정확해요</p>
       </div>
 
       <div class="card" id="itemsCard">
@@ -681,9 +681,9 @@ select.input{appearance:none;-webkit-appearance:none;background-image:linear-gra
 
       <div class="card">
         <div class="card-head"><div><h2>앱 정보</h2><p class="sub">빵집오빠 남한산성입구역점 입고 검수</p></div></div>
-        <div class="setrow"><span class="k">버전</span><span class="v" id="setVersion">3.0 · PWA</span></div>
+        <div class="setrow"><span class="k">버전</span><span class="v" id="setVersion">3.1 · 비전 정확도</span></div>
         <div class="setrow"><span class="k">방식 · 모델</span><span class="v" id="setModelInfo">Google Gemini</span></div>
-        <div class="setrow"><span class="k">사진 크기</span><span class="v">명세서 1200px · 박스 1000px</span></div>
+        <div class="setrow"><span class="k">사진 크기</span><span class="v">명세서·박스 1200px · 고화질</span></div>
         <div class="setrow"><span class="k">이력 저장</span><span class="v">이 기기(브라우저)</span></div>
         <div class="setrow"><span class="k">설치</span><span class="v">홈 화면에 추가 가능</span></div>
         <button class="btn btn-soft sm" id="btnInstall2" type="button" style="margin-top:12px">📲 홈 화면에 추가</button>
@@ -727,22 +727,24 @@ select.input{appearance:none;-webkit-appearance:none;background-image:linear-gra
 
 /* ═══════════ 기본값 ═══════════ */
 
-var APP_VERSION = '3.0 · PWA';
+var APP_VERSION = '3.1 · 비전 정확도';
 var SETTINGS_KEY = 'breadcheck.settings.v1';
+var SETTINGS_VER_KEY = 'breadcheck.settings.ver';
+var SETTINGS_VER = 2;          // v2: 기본 모델 3.6-flash로 올림(설정 한 번 이전)
 var RECORDS_KEY = 'bc.records.v2';
 var DRAFT_KEY = 'bc.draft.v1';
-var MAX_KB = 120;              // 업로드 사진 장당 목표
+var MAX_KB = 600;              // 업로드 사진 장당 상한 (1200px·품질 0.80이면 보통 300~400KB)
 var MAX_BOX_PHOTOS = 12;
-var AI_TIMEOUT_MS = 45000;     // AI 요청 한 건 타임아웃
-var BATCH_SIZE = 2;            // 박스 사진 묶음 크기 (병렬)
+var AI_TIMEOUT_MS = 60000;     // AI 요청 한 건 타임아웃
+var BATCH_SIZE = 1;            // 박스 사진은 한 장씩 읽어야 체크표·스티커를 놓치지 않는다
 var MAX_RECORDS = 12;          // 이 기기에 보관하는 검수 이력 수
 
 var GEMINI_MODELS = [
-  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite · 빠름 (권장)' },
-  { id: 'gemini-3.6-flash', label: 'gemini-3.6-flash · 균형' },
+  { id: 'gemini-3.6-flash', label: 'gemini-3.6-flash · 정확도 권장' },
   { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash · 정밀 · 느림' },
+  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite · 빠름 · 정확도 낮음' },
+  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash · 예전 키 호환' },
   { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite · 가벼움' },
-  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash' },
   { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash · 예전 키 호환' }
 ];
 var OPENAI_MODELS = [
@@ -753,7 +755,7 @@ var DEFAULT_SETTINGS = {
   provider: 'gemini',
   geminiKey: '',
   openaiKey: '',
-  geminiModel: 'gemini-3.5-flash-lite',
+  geminiModel: 'gemini-3.6-flash',
   openaiModel: 'gpt-4o-mini'
 };
 
@@ -968,6 +970,16 @@ function loadSettings() {
   if (!S.settings.geminiModel) S.settings.geminiModel = DEFAULT_SETTINGS.geminiModel;
   if (!S.settings.openaiModel) S.settings.openaiModel = DEFAULT_SETTINGS.openaiModel;
   if (!ids.length) S.settings.geminiModel = DEFAULT_SETTINGS.geminiModel;
+  // v2 이전 설정은 정확도가 낮던 기본 모델을 그대로 쓰고 있다 → 한 번만 새 기본값으로 올린다
+  var ver = 0;
+  try { ver = Number(localStorage.getItem(SETTINGS_VER_KEY) || 0) || 0; } catch (e) {}
+  if (ver < SETTINGS_VER) {
+    if (!S.settings.geminiKey || S.settings.geminiModel === 'gemini-3.5-flash-lite') {
+      S.settings.geminiModel = DEFAULT_SETTINGS.geminiModel;
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); } catch (e) {}
+    }
+    try { localStorage.setItem(SETTINGS_VER_KEY, String(SETTINGS_VER)); } catch (e) {}
+  }
 }
 function persistSettings() {
   try {
@@ -1022,7 +1034,7 @@ async function compressImage(img, maxEdge, maxKb) {
   var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
   var scale = Math.min(1, maxEdge / Math.max(w, h));
   var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
-  var q = 0.74, blob = null;
+  var q = 0.80, blob = null;
   for (var i = 0; i < 9; i++) {
     blob = await canvasToBlob(img, cw, ch, q);
     if (blob.size <= maxKb * 1024) break;
@@ -1108,7 +1120,7 @@ async function postJSON(url, body, headers, signal) {
   } catch (e) {
     clearTimeout(timerId);
     if (signal) signal.removeEventListener('abort', onAbort);
-    if (timedOut) throw new ApiError('AI 응답이 45초 안에 오지 않았어요. 사진을 줄이거나 잠시 뒤 다시 시도해 주세요.');
+    if (timedOut) throw new ApiError('AI 응답이 60초 안에 오지 않았어요. 사진을 줄이거나 잠시 뒤 다시 시도해 주세요.');
     if (e && e.name === 'AbortError') throw e;
     throw new ApiError('인터넷 연결을 확인해 주세요. (요청이 막혔어요)');
   }
@@ -1159,8 +1171,8 @@ async function geminiCallOne(model, parts, systemText, signal) {
     generationConfig: { temperature: 0.1, maxOutputTokens: 8192, responseMimeType: 'application/json' }
   };
   if (systemText) body.systemInstruction = { parts: [{ text: systemText }] };
-  if (/^gemini-2\.5/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  else if (/^gemini-3/.test(model)) body.generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
+  if (/^gemini-2\.5/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 1024 };
+  else if (/^gemini-3/.test(model)) body.generationConfig.thinkingConfig = { thinkingLevel: 'low' };
   var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(currentKey());
   var out = await postJSON(url, body, null, signal);
@@ -1279,30 +1291,56 @@ var DOC_PROMPT = [
 ].join('\n');
 
 var BOX_SYSTEM =
-  '너는 한국 빵집의 입고 박스 사진을 읽는 도우미다. 사진에 보이는 빵 박스를 하나하나 세고, ' +
-  '정규화 좌표(0~1000)로 위치를 알려주며, 요청한 JSON 형식만 출력한다.';
+  '너는 한국 빵집의 입고 박스 사진을 읽는 도우미다. 박스 겉면에 똑같이 인쇄된 브랜드·서식 글자(빵집오빠, 소소한 행복, 수량, 품목, HACCP, 40EA, 날짜표 1~31)는 품명이 아니라는 점을 늘 기억하라. ' +
+  '진짜 품명은 체크표(✓)·동그라미(○)가 쳐진 메뉴 칸, 흰색 스티커, 손글씨에만 있다. ' +
+  '사진에 온전히 보이는 박스를 왼쪽 줄·가운데 줄·오른쪽 줄 모두 빠짐없이 세고, 정규화 좌표(0~1000)로 위치를 알려주며, 요청한 JSON 형식만 출력한다.';
 
 var BOX_PROMPT = [
-  '첨부한 사진들은 빵집에 입고된 빵 박스 사진이다. 사진마다 박스를 세고 라벨을 읽어라.',
-  '아래 JSON 형식으로만 답해라.',
+  '첨부한 사진은 빵집에 입고된 빵 박스가 쌓여 있는 사진이다. 사진마다 박스를 하나도 빠뜨리지 않고 세고, 각 박스가 무슨 빵인지 읽어라.',
+  '',
+  '■ 박스 겉면에 공통으로 인쇄된 글자는 품명이 아니다 (가장 중요한 규칙)',
+  '모든 박스에 똑같이 인쇄된 아래 글자는 절대 품명(product_name)이나 라벨(label_text)로 쓰지 마라.',
+  '- 브랜드·로고: "빵집오빠", "소소한 행복", 빵 그림 로고',
+  '- 서식 항목 이름: "품목", "품명", "수량", "유통기한", "제조일자", "소비기한", "제조", "로트"',
+  '- 규격 인쇄: "40EA", "30EA", "16개입" 처럼 숫자+EA/개입, HACCP 마크, 날짜 체크표(1~31), 빈 표 칸',
+  '이 글자는 박스마다 똑같은 서식일 뿐이다. 이걸 품명으로 적으면 오답이다. 품명을 못 읽었으면 product_name을 null로 두고 label_text도 비워라.',
+  '',
+  '■ 진짜 품명은 이 세 곳에만 있다',
+  '① 체크표(✓·V)나 동그라미(○)가 쳐진 메뉴 칸 — 인쇄된 표의 여러 칸 중 펜으로 표시된 바로 그 칸의 글자 (예: 슈크림빵, 맘모스, 초코슈, 완두앙금빵, 단팥빵, 크림빵, 소금빵, 치아바타)',
+  '② 박스 앞면·옆면에 붙은 흰색 스티커 — 스티커에 인쇄된 품명 (예: 저당우유식빵, 크림품은 카스테라, 땅콩크림 모닝빵, 땅콩크림 소보로, 저당소금빵, 호두크랜베리식빵, 블랙올리브식빵, 딸기마루쉘)',
+  '③ 손글씨 — 펜으로 직접 쓴 품명',
+  '- 스티커가 있으면 스티커 글씨를 가장 믿는다. 스티커가 없을 때만 체크·동그라미 친 칸을 읽는다.',
+  '- 표시가 여러 개면 가장 진하게 그은 칸 하나를 고른다.',
+  '- 날짜(12.9, 2026.12.08까지), 규격(30개입), 수량 숫자는 품명이 아니다. 규격은 qty_text에만 적는다.',
+  '- product_name은 읽은 품명만 짧게 적고 브랜드·서식 글자를 붙이지 마라.',
+  '',
+  '■ 세는 방법',
+  '- 사진에 온전히 보이는 모든 박스를 센다. 정면을 기준으로 왼쪽 줄, 가운데 줄, 오른쪽 줄을 모두 센다.',
+  '- 한 줄에 세로로 쌓인 박스는 하나씩 따로 센다. 5개가 쌓였으면 5개다.',
+  '- 사진 밖으로 반 이상 잘려 정면이 보이지 않는 박스만 제외한다. 옆면만 살짝 걸친 박스도 제외한다.',
+  '- 박스가 아닌 것(초록 플라스틱 크레이트, 벽, 종이, 사람)은 세지 않는다.',
+  '- 세고 난 뒤 왼쪽 줄 + 가운데 줄 + 오른쪽 줄 수를 더해 box_count와 boxes 배열 길이가 같은지 검산한다.',
+  '',
+  '■ 좌표',
+  '- x, y는 그 사진 전체 기준 0~1000 정규화 값이다. 왼쪽 위 (0,0), 오른쪽 아래 (1000,1000).',
+  '- 각 박스의 정면(품명이 보이는 면) 중심을 적는다.',
+  '- 같은 줄의 박스는 x가 비슷하고 y가 서로 달라야 한다. 쌓인 박스는 위에서 아래로 갈수록 y가 커진다.',
+  '- 옆 줄 박스는 x가 크게 달라진다. 좌표를 한 줄로 몰아 적지 말고 사진에서 본 실제 위치를 적는다.',
+  '',
+  '■ 답 형식 (JSON만)',
   '{',
   '  "photos": [',
   '    {',
   '      "photo_index": 1,',
   '      "box_count": 숫자,',
   '      "boxes": [',
-  '        { "label_text": "라벨에 보이는 글자 그대로", "product_name": "빵 품명 (모르면 null)", "qty_text": "12개입 같은 수량 표기", "confidence": 0.0~1.0, "x": 0~1000, "y": 0~1000 }',
+  '        { "product_name": "빵 품명 (못 읽었으면 null)", "label_text": "스티커·체크칸·손글씨에서 읽은 글자", "label_source": "sticker | checked | handwriting | unknown", "qty_text": "30개입 같은 규격 표기", "confidence": 0.0~1.0, "x": 0~1000, "y": 0~1000 }',
   '      ],',
+  '      "columns": "왼쪽 n개 · 가운데 m개 · 오른쪽 k개",',
   '      "notes": "짧은 메모"',
   '    }',
   '  ]',
   '}',
-  '규칙:',
-  '- 사진의 중앙(정면)에 온전히 찍힌 주인공 박스(또는 중앙 박스 더미)만 센다.',
-  '- 사진 가장자리(왼쪽·오른쪽·뒤쪽 배경)에 일부만 잘려서 보이거나 정면이 온전히 보이지 않는 옆 줄·배경 박스는 절대 세지 않는다.',
-  '- x, y는 그 사진 안에서 그 박스 정면 중심(가능하면 품명 글자를 가리지 않는 위치)이다. 왼쪽 위가 (0,0), 오른쪽 아래가 (1000,1000).',
-  '- 주인공 더미 안에서는 위아래로 쌓여 있어도 정면이 보이는 박스는 각각 센다. 박스가 아닌 것(플라스틱 크레이트, 빵, 사람)은 세지 않는다.',
-  '- 품명 글씨를 못 읽으면 product_name은 null로 두고 label_text에 보이는 글자를 적는다.',
   '- 사진마다 photo_index를 1부터 순서대로 적고, 받은 사진 수만큼 항목을 만든다.'
 ].join('\n');
 
@@ -1396,6 +1434,44 @@ function clamp1000(v) {
   return Math.max(0, Math.min(1000, Math.round(n)));
 }
 
+/* 박스 겉면에 공통으로 인쇄된 브랜드·서식 글자. 품명으로 쓰면 안 된다. */
+var BOX_JUNK_RE = /빵집오빠|소소한\s*행복|해썹|HACCP|수량|품목|품명|유통기한|제조일자|소비기한|제조|로트|보관|EA/g;
+function cleanBoxText(raw) {
+  var t = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  var s = t
+    .replace(/\([^)]*\)/g, function (m) {                                    /* 규격·날짜 괄호만 버리고 (바나나) 같은 이름은 남긴다 */
+      return /\d/.test(m) || /개입|EA|까지/.test(m) ? ' ' : m;
+    })
+    .replace(/\d{4}\s*[.\-\/]\s*\d{1,2}\s*[.\-\/]\s*\d{1,2}\s*(까지|이전)?/g, ' ')  /* 2026.12.08까지 */
+    .replace(/\d{1,2}\s*[.\-\/]\s*\d{1,2}\s*(까지)?/g, ' ')                     /* 12.9 */
+    .replace(/[0-9]+\s*(개입|입|EA|ea|개|봉|팩|g|kg|ml)/g, ' ')                 /* 16개입, 40EA */
+    .replace(/[^0-9A-Za-z가-힣()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return '';
+  var core = s.replace(BOX_JUNK_RE, ' ').replace(/\s+/g, ' ').trim();
+  if (!core) return '';                 /* 서식 문구뿐 → 품명 아님 */
+  if (core.replace(/[^가-힣A-Za-z]/g, '').length < 2) return '';  /* '1', 'ㄹ' 같은 잡음 */
+  return core;
+}
+
+/* 같은 박스에 번호가 두 번 찍힌 경우 하나로 합친다 (좌표 30/1000 이내) */
+function dedupeBoxes(list) {
+  var out = [];
+  list.forEach(function (b) {
+    for (var i = 0; i < out.length; i++) {
+      var dx = (out[i].x - b.x), dy = (out[i].y - b.y);
+      if (dx * dx + dy * dy < 900) {
+        if ((b.conf || 0) > (out[i].conf || 0)) out[i] = b;
+        return;
+      }
+    }
+    out.push(b);
+  });
+  return out;
+}
+
 async function readBoxBatch(batch, signal) {
   var parts = [{ text: BOX_PROMPT + '\n\n이번 요청에는 박스 사진 ' + batch.length + '장이 사진 1부터 순서대로 들어 있다.' }];
   batch.forEach(function (p, i) {
@@ -1409,18 +1485,20 @@ async function readBoxBatch(batch, signal) {
   return batch.map(function (p, i) {
     var hit = photos[i] || photos.filter(function (x) { return Number(x.photo_index) === i + 1; })[0] || { boxes: [] };
     var boxes = Array.isArray(hit.boxes) ? hit.boxes : [];
+    var list = boxes.map(function (b) {
+      return {
+        label: cleanBoxText(b.label_text),
+        name: cleanBoxText(b.product_name),
+        source: String(b.label_source || ''),
+        qtyText: b.qty_text || b.spec || '',
+        conf: typeof b.confidence === 'number' ? b.confidence : null,
+        x: clamp1000(b.x),
+        y: clamp1000(b.y)
+      };
+    }).filter(function (b) { return b.x !== null && b.y !== null; });
     return {
       photo: p,
-      boxes: boxes.map(function (b) {
-        return {
-          label: b.label_text || '',
-          name: b.product_name && b.product_name !== 'null' ? String(b.product_name) : '',
-          qtyText: b.qty_text || b.spec || '',
-          conf: typeof b.confidence === 'number' ? b.confidence : null,
-          x: clamp1000(b.x),
-          y: clamp1000(b.y)
-        };
-      }).filter(function (b) { return b.x !== null && b.y !== null; }),
+      boxes: dedupeBoxes(list),
       notes: hit.notes || ''
     };
   });
@@ -1683,7 +1761,7 @@ async function onBoxFiles(files) {
   for (var i = 0; i < list.length; i++) {
     try {
       var img = await loadImageFile(list[i]);
-      var r = await compressImage(img, 1000);
+      var r = await compressImage(img, 1200);
       s.photos.push({ src: r.src, kb: r.kb, w: r.w, h: r.h, name: '사진 ' + (s.photos.length + 1), boxes: [] });
       renderInspect();
     } catch (e) { /* 이 사진은 건너뜀 */ }
