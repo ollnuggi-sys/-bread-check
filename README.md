@@ -16,7 +16,8 @@ Gemini(권장) 또는 OpenAI로 **직접** 호출합니다.
 |---|---|
 | `index.html` | 앱 전체(HTML+CSS+JS 한 파일) |
 | `manifest.json` | PWA 매니페스트 (`display: standalone`, 테마 `#ea580c`, 아이콘) |
-| `icon-192.png`, `icon-512.png`, `icon-180.png` | 홈 화면 아이콘 (주황 바탕 + 식빵) |
+| `icon-192.png`, `icon-512.png`, `icon-180.png` | 홈 화면 아이콘 (흰 바탕 + 초록 카메라와 병아리) |
+| `icon-maskable-192.png`, `icon-maskable-512.png` | 안드로이드 적응형 아이콘용 (`purpose: maskable`, 안전원 안쪽에 그림) |
 | `sw.js` | 오프라인에서도 앱 화면이 열리게 하는 서비스 워커 |
 | `sample_1127.jpg` | 11/27 샘플(9박스) 사진 |
 | `sample_1202_1~3.jpg` | 12/2 샘플(3장 27박스) 사진 |
