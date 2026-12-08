@@ -19,6 +19,9 @@ Gemini(권장) 또는 OpenAI로 **직접** 호출합니다.
 | `icon-192.png`, `icon-512.png`, `icon-180.png` | 홈 화면 아이콘 (흰 바탕 + 초록 카메라와 병아리) |
 | `icon-maskable-192.png`, `icon-maskable-512.png` | 안드로이드 적응형 아이콘용 (`purpose: maskable`, 안전원 안쪽에 그림) |
 | `sw.js` | 오프라인에서도 앱 화면이 열리게 하는 서비스 워커 |
+| `config.js` | Supabase 주소·anon 키. **비어 있으면 회원 기능이 꺼진 채로 지금처럼 동작합니다** |
+| `auth.js`, `auth.css` | 로그인·회원가입·승인 대기·사장님 승인 화면 |
+| `supabase/` | 회원 표 스키마(`schema.sql`)와 Edge Function 두 개 — [SETUP_GUIDE.md](SETUP_GUIDE.md) |
 | `sample_1127.jpg` | 11/27 샘플(9박스) 사진 |
 | `sample_1202_1~3.jpg` | 12/2 샘플(3장 27박스) 사진 |
 
@@ -34,6 +37,12 @@ Gemini(권장) 또는 OpenAI로 **직접** 호출합니다.
 - **이력** — 이 기기(localStorage)에 저장한 검수 목록. 다시 열기(사진까지 복원), 삭제, 모두 지우기.
 - **설정** — Gemini/OpenAI 선택, API 키 입력·저장(이 브라우저에만), 모델 선택, `연결 확인`
   (키로 쓸 수 있는 모델까지 확인), 키 지우기, 앱 정보, 홈 화면 추가.
+
+## 회원 · 승인 (선택)
+
+`config.js`에 Supabase 주소와 anon 키를 채우면 **로그인 → 가입 승인 → 사용** 흐름이 켜집니다.
+승인된 회원은 자기 Gemini 키를 넣지 않아도 되고(사장님 서버 경유), 하루 사용 횟수가 정해져 있습니다.
+비어 있으면 예전처럼 로그인 없이 그대로 동작합니다. 설치 방법은 [SETUP_GUIDE.md](SETUP_GUIDE.md).
 
 ## AI 키
 
