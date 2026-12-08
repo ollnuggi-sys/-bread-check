@@ -5,7 +5,7 @@
 
 > **지금 상태**
 > - 지금 쓰시는 앱 주소(`https://ollnuggi-sys.github.io/-bread-check/`)는 **하나도 바뀌지 않았습니다.**
-> - 새 코드는 `feat/auth-membership` 브랜치에만 올려 두었습니다.
+> - 새 코드는 `feat/auth-membership` 브랜치와 **Pull request #1** 에 올려 두었습니다.
 > - `config.js`의 두 값이 비어 있는 동안에는, 이 코드를 `main`에 합쳐도 **앱은 지금과 똑같이 로그인 없이** 동작합니다.
 >   → 내일(12/9) 입고 검수에 지장이 없습니다.
 
@@ -19,7 +19,7 @@
 | 2 | `supabase/schema.sql` 붙여 넣고 실행 | 1분 |
 | 3 | 이메일 확인 끄기 (가입 즉시 쓰기) | 30초 |
 | 4 | Edge Function 두 개 올리기 + 키 넣기 | 3분 |
-| 5 | `config.js`에 주소·열려 있는 키 두 개 채우기 | 1분 |
+| 5 | PR 합치고 `config.js`에 주소·열려 있는 키 두 개 채우기 | 2분 |
 | 6 | 사장님 계정을 ‘사장님’으로 지정 | 1분 |
 | 7 | (선택) 카카오톡 알림 연결 | 10분 |
 
@@ -101,13 +101,16 @@ supabase secrets set GEMINI_API_KEY=AIza... DAILY_LIMIT=20 ADMIN_URL=https://oll
 > 지금은 무료(free) 20회 · 체험(trial) 30회 · 기본(basic) 60회 · 프로(pro) 150회 · 사장님(owner) 500회입니다.
 > 검수 한 번에 명세서 1회 + 박스 사진 장수만큼 쓰므로, 39박스 6장이면 7회입니다.
 
-## 5. 앱에 주소와 열려 있는 키 넣기
+## 5. 브랜치 합치기 · 주소와 열려 있는 키 넣기
 
-1. Supabase → **Project Settings** → **API** (또는 **API Keys**)
-2. 두 값을 복사
+**먼저 합쳐도 앱은 그대로입니다** (`config.js`가 비어 있으니까요). 합친 뒤에 값을 채우면 그때 켜집니다.
+
+1. GitHub 저장소 → **Pull requests** → **#1 회원·로그인·승인 시스템** → **Merge pull request**
+   - 1~2분 뒤 GitHub Pages가 새 버전을 배포합니다. 이때까지는 예전과 똑같이 동작합니다.
+2. Supabase → **Project Settings** → **API** (또는 **API Keys**) 에서 두 값을 복사
    - **Project URL**: `https://xxxxxxxx.supabase.co`
    - **anon public** 키: `eyJhbGciOi…` (길고 김)
-3. 저장소의 `config.js` 를 열어 두 값을 채웁니다.
+3. GitHub 저장소에서 `config.js` 열기 → 오른쪽 위 **연필(Edit)** → 두 값 채우기
 
 ```js
 window.BC_CONFIG = {
@@ -117,14 +120,14 @@ window.BC_CONFIG = {
 };
 ```
 
-> ⚠️ `anon` 키는 **공개되어도 되는** 열쇠입니다. 절대 넣으면 안 되는 것은
-> **service_role 키**와 **Gemini 키**입니다. 그 둘은 서버(Edge Function 비밀값)에만 둡니다.
-
-4. 브랜치를 `main`에 합칩니다. (`config.js`가 비어 있는 동안은 합쳐도 앱이 그대로입니다)
-   - GitHub 저장소 → **Pull requests** → **New pull request** → base `main` ← compare `feat/auth-membership` → **Create pull request** → **Merge**
-   - 합치는 순간 GitHub Pages가 1~2분 뒤 새 버전을 배포합니다.
+4. **Commit changes** → 1~2분 기다리기
 5. 휴대폰에서 앱을 열고 **새로고침** (홈 화면 아이콘으로 열었다면 앱을 완전히 닫았다가 다시 열기)
    → **로그인 화면**이 나오면 성공입니다.
+
+> ⚠️ `anon` 키는 **공개되어도 되는** 열쇠입니다. 절대 넣으면 안 되는 것은
+> **service_role 키**와 **Gemini 키**입니다. 그 둘은 서버(Edge Function 비밀값)에만 둡니다.
+>
+> 마음에 안 들면 `config.js`의 두 값을 다시 비우고 Commit 하면 회원 기능이 꺼지고 예전 앱으로 돌아갑니다.
 
 ## 6. 사장님 계정을 ‘사장님’으로 만들기
 
