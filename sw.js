@@ -1,10 +1,13 @@
 /* 빵 입고 검수 — 오프라인에서도 앱 화면이 열리도록 하는 최소 서비스 워커.
    AI 요청(구글·오픈AI)은 건드리지 않고, 이 앱의 파일만 캐시합니다. */
-var CACHE = 'bread-check-v6';
+var CACHE = 'bread-check-v7';
 var SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './config.js',
+  './auth.js',
+  './auth.css',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',

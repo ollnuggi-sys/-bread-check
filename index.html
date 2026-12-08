@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="빵검수">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="auth.css">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=6">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <meta name="description" content="거래명세서와 박스 사진을 대조해 입고 수량과 빠진 품목을 확인하는 빵집오빠 입고 검수 앱">
@@ -722,12 +723,16 @@ select.input{appearance:none;-webkit-appearance:none;background-image:linear-gra
 
 <div class="toast" id="toast"></div>
 
+<!-- 회원·로그인·승인 (config.js 가 비어 있으면 아무 일도 하지 않습니다) -->
+<script src="config.js"></script>
+<script src="auth.js"></script>
+
 <script>
 'use strict';
 
 /* ═══════════ 기본값 ═══════════ */
 
-var APP_VERSION = '3.2 · 박스 영역 인식';
+var APP_VERSION = '3.3 · 회원 승인';
 var SETTINGS_KEY = 'breadcheck.settings.v1';
 var SETTINGS_VER_KEY = 'breadcheck.settings.ver';
 var SETTINGS_VER = 2;          // v2: 기본 모델 3.6-flash로 올림(설정 한 번 이전)
@@ -998,7 +1003,11 @@ function currentModel() {
   return isGemini() ? S.settings.geminiModel : S.settings.openaiModel;
 }
 function providerLabel() { return isGemini() ? 'Google Gemini' : 'OpenAI'; }
-function apiConfigured() { return !!currentKey(); }
+function apiConfigured() {
+  if (currentKey()) return true;
+  // 승인된 회원은 자기 키 없이 사장님 서버(회원 인증)를 거쳐 AI를 쓴다
+  return !!(window.BCAuth && BCAuth.proxyEnabled && BCAuth.proxyEnabled());
+}
 
 /* ═══════════ 이미지 ═══════════ */
 
@@ -1246,6 +1255,10 @@ async function openaiJSON(contentParts, systemText, signal) {
 }
 
 async function askJSON(parts, systemText, signal) {
+  // 회원 인증(승인된 회원)이면 키 대신 사장님 서버로 보낸다
+  if (window.BCAuth && BCAuth.proxyEnabled && BCAuth.proxyEnabled()) {
+    return BCAuth.askJSON(parts, systemText, signal);
+  }
   if (!isGemini()) {
     var content = [];
     parts.forEach(function (p) {
@@ -1603,7 +1616,7 @@ function hideLoading() {
 
 function setView(name) {
   S.view = name;
-  ['home', 'inspect', 'result', 'history', 'settings'].forEach(function (v) {
+  ['home', 'inspect', 'result', 'history', 'settings', 'admin'].forEach(function (v) {
     var sec = $('#view-' + v);
     if (sec) sec.hidden = (v !== name);
   });
@@ -1617,6 +1630,7 @@ function setView(name) {
   if (name === 'home') renderHome();
   if (name === 'inspect') renderInspect();
   if (name === 'settings') { tmpProvider = S.settings.provider; renderSettingsForm(); paintApi(); }
+  if (name === 'admin' && window.BCAuth && BCAuth.renderAdmin) BCAuth.renderAdmin();
 }
 
 /* ═══════════ 홈 ═══════════ */
@@ -3087,6 +3101,7 @@ function bind() {
   setView('home');
   refreshRecords();
   registerSW();
+  if (window.BCAuth && BCAuth.boot) BCAuth.boot();
   if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
     var b = $('#btnInstall');
     if (b) b.textContent = '설치된 앱으로 실행 중';
