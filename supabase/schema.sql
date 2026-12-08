@@ -167,15 +167,13 @@ begin
   new.updated_at := now();
 
   -- 사장님(또는 service_role · SQL 편집기)이 아닌 사람은
-  -- role / status / plan / payment_status / 사용량을 건드릴 수 없다.
+  -- role / status / plan / payment_status / 승인 정보를 건드릴 수 없다.
+  -- (사용량 칸은 컬럼 권한으로 이미 막혀 있고, consume_usage 함수가 직접 고친다)
   if auth.uid() is not null and not public.is_admin() then
     if new.role           is distinct from old.role
        or new.status         is distinct from old.status
        or new.plan           is distinct from old.plan
        or new.payment_status is distinct from old.payment_status
-       or new.daily_usage_count is distinct from old.daily_usage_count
-       or new.usage_day      is distinct from old.usage_day
-       or new.usage_total    is distinct from old.usage_total
        or new.approved_by    is distinct from old.approved_by
        or new.approved_at    is distinct from old.approved_at
        or new.id             is distinct from old.id then

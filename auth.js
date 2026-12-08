@@ -625,7 +625,7 @@
       '</div>' +
 
       (usingProxy
-        ? '<p class="bc-note" style="margin-top:12px">회원 인증으로 AI를 씁니다. <b>따로 키를 넣지 않아도</b> 되고, 하루 사용 한도가 정해져 있어요.</p>'
+        ? '<p class="bc-note" style="margin-top:12px">회원 인증으로 AI를 씁니다. <b>따로 키를 넣지 않아도</b> 되고, 하루 사용 한도가 정해져 있어요. 아래 ‘Gemini API 키’ 칸은 비워 두셔도 됩니다.</p>'
         : (ownKey
           ? '<label class="bc-check" style="margin-top:12px"><input type="checkbox" id="bcUseOwnKey"' + (window.S.settings.useOwnKey ? ' checked' : '') + '>' +
             '<span><b>내 Gemini 키로 직접 쓰기</b><br>회원 인증 대신, 설정에 넣은 내 키로 AI를 씁니다.</span></label>'
@@ -697,6 +697,7 @@
     b.innerHTML = '<span class="ti">🔑</span>사장님';
     var settings = tabbar.querySelector('[data-tab="settings"]');
     tabbar.insertBefore(b, settings || null);
+    tabbar.classList.add('five');
   }
 
   function buildAdminView() {
